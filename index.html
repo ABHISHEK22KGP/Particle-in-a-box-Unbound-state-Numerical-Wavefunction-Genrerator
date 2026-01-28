@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wavefunction Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: Arial;
+            margin: 40px;
+        }
+        .form-container {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+        }
+        .input-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .input-row label {
+            width: 120px;
+            font-weight: bold;
+        }
+        .input-row input {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 200px;
+        }
+        button {
+            padding: 10px 20px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .graph-container {
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 8px;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+    <h2>Scattering Wavefunction Generator</h2>
+    
+    <div class="form-container">
+        <div class="input-row">
+            <label>Energy (E): </label>
+            <input type="number" id="energy" value="150" step="10">
+        </div>
+        <div class="input-row">
+            <label>Mass (m): </label>
+            <input type="number" id="mass" value="1.0" step="0.1">
+        </div>
+        <div class="input-row">
+            <label>Gravity (g): </label>
+            <input type="number" id="gravity" value="9.81" step="0.1">
+        </div>
+        <div class="input-row">
+            <label>ħ: </label>
+            <input type="number" id="hbar" value="1.0" step="0.1">
+        </div>
+        <div class="input-row">
+            <label>Grid Points (N): </label>
+            <input type="range" id="grid" min="50" max="500" value="100" style="width: 150px;">
+            <span id="gridValue" style="margin-left: 10px;">100</span>
+        </div>
+        
+        <button onclick="generate()">Generate Wavefunction</button>
+    </div>
+    
+    <div class="graph-container">
+        <canvas id="plot" width="800" height="500"></canvas>
+    </div>
+    
+    <script>
+        document.getElementById('grid').oninput = function() {
+            document.getElementById('gridValue').textContent = this.value;
+        };
+        
+        let chart = null;
+        
+        function generate() {
+            const E = parseFloat(document.getElementById('energy').value);
+            const M = parseFloat(document.getElementById('mass').value);
+            const g = parseFloat(document.getElementById('gravity').value);
+            const h_bar = parseFloat(document.getElementById('hbar').value);
+            const N = parseInt(document.getElementById('grid').value);
+            
+            const dx = 1.0 / N;
+            const L = 1.0;
+            const mgL = M * g * L;
+            
+            if (E <= mgL) {
+                alert(`Energy must be > ${mgL.toFixed(2)}`);
+                return;
+            }
+            
+            const C = 2 * M * M * g * dx * dx / (h_bar * h_bar);
+            const lam = (2 * M * dx * dx / (h_bar * h_bar)) * E;
+            const k_L = Math.sqrt(2 * M * (E - mgL)) / h_bar;
+            
+            const psi_real = new Array(N).fill(0);
+            const psi_imag = new Array(N).fill(0);
+            const psi = new Array(N);
+            for (let i = 0; i < N; i++) psi[i] = { r: 0, i: 0 };
+            
+            psi[0].r = 1.0;
+            
+            for (let idx = 0; idx < N - 1; idx++) {
+                const x_i = (idx + 1) * dx;
+                const coeff = 2.0 + C * x_i - lam;
+                
+                if (idx === 0) {
+                    psi[1].r = coeff * psi[0].r;
+                } else {
+                    psi[idx+1].r = coeff * psi[idx].r - psi[idx-1].r;
+                }
+            }
+            
+            const a = psi[N-2].r;
+            const b = 0;
+            const c = 2.0 + C * (N * dx) - lam;
+            const d = -2 * k_L * dx;
+            const denom = c*c + d*d;
+            psi[N-1].r = (a*c + b*d) / denom;
+            psi[N-1].i = (b*c - a*d) / denom;
+            
+            let norm2 = 0;
+            for (let i = 0; i < N; i++) {
+                norm2 += (psi[i].r*psi[i].r + psi[i].i*psi[i].i) * dx;
+            }
+            const norm = Math.sqrt(norm2);
+            
+            const x_vals = [];
+            for (let i = 0; i < N; i++) {
+                psi_real[i] = psi[i].r / norm;
+                psi_imag[i] = psi[i].i / norm;
+                x_vals.push(dx * (i + 1));
+            }
+            
+            const ctx = document.getElementById('plot').getContext('2d');
+            if (chart) chart.destroy();
+            
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: x_vals,
+                    datasets: [
+                        {
+                            label: 'Re(ψ)',
+                            data: psi_real,
+                            borderColor: 'blue',
+                            borderWidth: 2
+                        },
+                        {
+                            label: 'Im(ψ)',
+                            data: psi_imag,
+                            borderColor: 'red',
+                            borderWidth: 2,
+                            borderDash: [5,5]
+                        }
+                    ]
+                },
+                options: {
+                    responsive: false,
+                    scales: {
+                        x: { title: { display: true, text: 'x' } },
+                        y: { title: { display: true, text: 'ψ(x)' } }
+                    }
+                }
+            });
+        }
+        
+        window.onload = generate;
+    </script>
+</body>
+</html>
